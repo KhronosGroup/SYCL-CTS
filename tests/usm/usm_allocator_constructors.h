@@ -221,7 +221,7 @@ static void run_ctors_test_for_kind(util::logger& log) {
     check_equal(log, allctrA, allctrC, "copy assigned" + kind_hint);
 
     // Constructed separately from the same context and device
-    AllocatorT allctrD(queue);
+    AllocatorT allctrD(ctx, dev);
     check_equal(log, allctrA, allctrD,
                 "constructed from the same context and device" + kind_hint);
 
