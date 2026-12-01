@@ -717,6 +717,126 @@ TEST_CASE(
 }
 
 // ----------------------------------------------------------------------------
+// Reductions
+// ----------------------------------------------------------------------------
+
+/**
+ * Embeds work_group_size<N> in a kernel that takes a reducer. Adds 1 to the
+ * reduction for each work-item and writes its local range to `out`.
+ */
+template <std::size_t N>
+struct wg_size_reduction_kernel {
+  out_acc_t out;
+  template <typename Reducer>
+  void operator()(sycl::nd_item<1> it, Reducer& sum) const {
+    write_local_range(it, out);
+    sum += std::size_t{1};
+  }
+  wg_size_t<N> sycl_khr_kernel_properties(kernel_tag) const;
+};
+
+/**
+ * Embeds sub_group_size<Size> in a kernel that takes a reducer. Adds 1 to the
+ * reduction for each work-item and writes its sub-group size to `out`.
+ */
+template <std::uint32_t Size>
+struct sg_size_reduction_kernel {
+  out_acc_t out;
+  template <typename Reducer>
+  void operator()(sycl::nd_item<1> it, Reducer& sum) const {
+    write_sub_group_size(it, out);
+    sum += std::size_t{1};
+  }
+  sg_size_t<Size> sycl_khr_kernel_properties(kernel_tag) const;
+};
+
+/**
+ * Launches `Kernel` with a sum reduction in an nd_range of `global` work-items
+ * in work-groups of `local` work-items. Returns the sum and the value the
+ * kernel writes to `out[0]`.
+ */
+template <typename Kernel>
+std::array<std::size_t, 2> run_with_reduction(sycl::queue& q,
+                                              std::size_t global,
+                                              std::size_t local) {
+  std::size_t sum = 0;
+  std::size_t observed = 0;
+  {
+    sycl::buffer<std::size_t, 1> sum_buf{&sum, sycl::range<1>{1}};
+    sycl::buffer<std::size_t, 1> out_buf{&observed, sycl::range<1>{1}};
+    q.submit([&](sycl::handler& cgh) {
+      cgh.parallel_for(sycl::nd_range<1>{{global}, {local}},
+                       sycl::reduction(sum_buf, cgh, sycl::plus<std::size_t>{}),
+                       Kernel{out_acc_t{out_buf, cgh}});
+    });
+  }
+  return {sum, observed};
+}
+
+TEST_CASE(
+    "an embedded work_group_size property applies to a kernel with a "
+    "reduction",
+    "[khr_kernel_properties][work_group_size][reduction]") {
+  constexpr std::size_t N = 8;
+  using kernel_t = wg_size_reduction_kernel<N>;
+  auto q = sycl_cts::util::get_cts_object::queue();
+  if (!supports_work_group_size<1>(q.get_device(), {N})) {
+    SKIP("The device does not support the work-group size");
+  }
+
+  const auto [sum, local] = run_with_reduction<kernel_t>(q, 4 * N, N);
+  CHECK(sum == 4 * N);
+  CHECK(local == N);
+
+  sycl::buffer<std::size_t, 1> sum_buf{sycl::range<1>{1}};
+  sycl::buffer<std::size_t, 1> out_buf{sycl::range<1>{1}};
+  CHECK_THROWS_MATCHES(q.submit([&](sycl::handler& cgh) {
+    cgh.parallel_for(sycl::nd_range<1>{{4 * N}, {1}},
+                     sycl::reduction(sum_buf, cgh, sycl::plus<std::size_t>{}),
+                     kernel_t{out_acc_t{out_buf, cgh}});
+  }),
+                       sycl::exception,
+                       sycl_cts::util::equals_exception(sycl::errc::nd_range));
+}
+
+struct check_sub_group_size_reduction {
+  template <std::uint32_t Size>
+  bool operator()() const {
+    using kernel_t = sg_size_reduction_kernel<Size>;
+    auto q = sycl_cts::util::get_cts_object::queue();
+    INFO("sub-group size " << Size);
+
+    if (!supports_sub_group_size(q.get_device(), Size)) {
+      sycl::buffer<std::size_t, 1> sum_buf{sycl::range<1>{1}};
+      sycl::buffer<std::size_t, 1> out_buf{sycl::range<1>{1}};
+      CHECK_THROWS_MATCHES(
+          q.submit([&](sycl::handler& cgh) {
+            cgh.parallel_for(
+                sycl::nd_range<1>{{1}, {1}},
+                sycl::reduction(sum_buf, cgh, sycl::plus<std::size_t>{}),
+                kernel_t{out_acc_t{out_buf, cgh}});
+          }),
+          sycl::exception,
+          sycl_cts::util::equals_exception(sycl::errc::kernel_not_supported));
+      return false;
+    }
+
+    const auto [sum, sg_size] = run_with_reduction<kernel_t>(q, 4 * Size, Size);
+    CHECK(sum == 4 * Size);
+    CHECK(sg_size == Size);
+    return true;
+  }
+};
+
+TEST_CASE(
+    "an embedded sub_group_size property applies to a kernel with a "
+    "reduction",
+    "[khr_kernel_properties][sub_group_size][reduction]") {
+  KHR_KERNEL_PROPERTIES_SKIP_IF_NONE(
+      for_each_sub_group_size(check_sub_group_size_reduction{}));
+}
+
+// ----------------------------------------------------------------------------
 // Properties lists
 // ----------------------------------------------------------------------------
 

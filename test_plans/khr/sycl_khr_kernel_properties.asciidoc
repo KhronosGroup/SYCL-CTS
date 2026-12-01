@@ -52,6 +52,8 @@ equivalent kernel decorated with the corresponding attribute.
 * A kernel may also decorate its function call operator with the attribute
   with the same value.
 * The embedded properties apply to every function call operator.
+* `work_group_size` and `sub_group_size` also apply to a kernel launched with
+  a reduction.
 * Embedding `khr::empty_properties_t` has no effect.
 * `sycl_khr_kernel_properties` is not called.
 
