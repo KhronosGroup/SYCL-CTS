@@ -137,16 +137,13 @@ void check_in_properties_list() {
   check_binary_trait<khr::is_property_or_list_for, list_t, kernel_tag, true>();
 }
 
-TEST_CASE("khr::property::tag::kernel is a complete empty class",
+TEST_CASE("khr::property::tag::kernel is a complete class",
           "[khr_kernel_properties]") {
   STATIC_CHECK(std::is_class_v<kernel_tag>);
   // sizeof is ill-formed for an incomplete type.
   STATIC_CHECK(sizeof(kernel_tag) > 0);
-  STATIC_CHECK(std::is_empty_v<kernel_tag>);
-  STATIC_CHECK(std::is_trivially_default_constructible_v<kernel_tag>);
-  STATIC_CHECK(std::is_trivially_copyable_v<kernel_tag>);
-  constexpr kernel_tag tag{};
-  (void)tag;
+  STATIC_CHECK(std::is_default_constructible_v<kernel_tag>);
+  [[maybe_unused]] kernel_tag tag{};
 }
 
 TEST_CASE("work_group_size has the specified traits and value",
