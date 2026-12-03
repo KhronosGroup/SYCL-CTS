@@ -1,0 +1,63 @@
+:sectnums:
+:xrefstyle: short
+
+= Test plan for SYCL extension KHR kernel properties
+
+This is a test plan for an extension that defines kernel properties and a way
+to embed them in a kernel defined as a named function object, described in
+https://github.com/KhronosGroup/SYCL-Docs/blob/main/adoc/extensions/sycl_khr_kernel_properties.adoc[sycl_khr_kernel_properties].
+
+== Testing scope
+
+=== Device coverage
+
+All of the tests described below are performed only on the default device that
+is selected on the CTS command line. Sizes the device does not support are
+expected to throw `errc::kernel_not_supported`.
+
+=== Feature test macro
+
+The tests should statically check that the `SYCL_KHR_KERNEL_PROPERTIES` macro
+is defined and equal to `1`.
+
+== Tests
+
+=== Tag type and properties
+
+* Check that `khr::property::tag::kernel` is a complete class that can be
+  default constructed.
+* For `work_group_size` and `work_group_size_hint` with 1, 2 and 3 dimensions,
+  and for `sub_group_size`, check:
+** the property and key traits for `tag::kernel`;
+** that the property is trivially copyable and its `value` member holds the
+   template arguments;
+** that a properties list containing the property returns it from
+   `get_property`.
+* Check that the kernel properties do not apply to `queue`, and that the
+  `sycl_khr_properties` properties do not apply to `tag::kernel`.
+
+=== Embedding properties in a kernel
+
+The tests embed each property in a kernel and compare the kernel against an
+equivalent kernel decorated with the corresponding attribute.
+
+* `work_group_size`: the kernel runs with the required work-group size, a
+  different work-group size throws `errc::nd_range`, and
+  `compile_work_group_size` and `is_compatible` match the attribute kernel.
+* `work_group_size_hint`: the kernel runs with the hinted work-group size and
+  with a different one.
+* `sub_group_size`: the kernel runs with the required sub-group size, and
+  `compile_sub_group_size` and `is_compatible` match the attribute kernel.
+* A properties list with all three properties applies all of them.
+* A kernel may also decorate its function call operator with the attribute
+  with the same value.
+* The embedded properties apply to every function call operator.
+* `work_group_size` and `sub_group_size` also apply to a kernel launched with
+  a reduction.
+* Embedding `khr::empty_properties_t` has no effect.
+* `sycl_khr_kernel_properties` is not called.
+
+== Requirements that are not tested
+
+* Requirements whose violation makes the program ill-formed.
+* The effect of `work_group_size_hint`, which is implementation-defined.
