@@ -16,27 +16,18 @@
 //  <sycl/khr/kernel_properties.hpp>. A test can only show that a split header
 //  provides an API if <sycl/sycl.hpp> is not included in the same translation
 //  unit, so this file includes only the split headers when they are available
-//  and <sycl/sycl.hpp> otherwise. The khr::properties class and the property
-//  traits are provided by <sycl/khr/properties.hpp> (see sycl_khr_properties),
-//  sycl::queue by <sycl/khr/split_headers/queue.hpp>, and
-//  khr::property::tag::reduction by <sycl/khr/split_headers/reduction.hpp>.
+//  and <sycl/sycl.hpp> otherwise. khr_properties_common.h makes that choice
+//  for <sycl/khr/properties.hpp>, which provides the khr::properties class and
+//  the property traits (see sycl_khr_properties), and for the queue and
+//  reduction split headers.
 //
 *******************************************************************************/
 
-#if __has_include(<sycl/khr/split_headers/version.hpp>)
-#include <sycl/khr/split_headers/version.hpp>
-#endif
+#include "../khr_properties/khr_properties_common.h"
 
-#ifdef SYCL_KHR_SPLIT_HEADERS
+#if SYCL_CTS_KHR_PROPERTIES_SPLIT_HEADERS
 #include <sycl/khr/kernel_properties.hpp>
-#include <sycl/khr/properties.hpp>
-#include <sycl/khr/split_headers/queue.hpp>
-#include <sycl/khr/split_headers/reduction.hpp>
-#else
-#include <sycl/sycl.hpp>
 #endif
-
-#include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -63,22 +54,15 @@ using wg_size_hint_t =
 template <std::uint32_t Size>
 using sg_size_t = std::remove_cv_t<decltype(prop::sub_group_size<Size>)>;
 
-/** A type that is neither a property nor a properties list. */
-struct not_a_property {};
+using khr_properties::tests::check_binary_trait;
+using khr_properties::tests::check_class_without_properties;
+using khr_properties::tests::not_a_property;
 
 template <template <typename> class Trait, typename T, bool Expected>
 void check_unary_trait() {
   using base_t = std::integral_constant<bool, Expected>;
   STATIC_CHECK(std::is_base_of_v<base_t, Trait<T>>);
   STATIC_CHECK(Trait<T>::value == Expected);
-}
-
-template <template <typename, typename> class Trait, typename T, typename Class,
-          bool Expected>
-void check_binary_trait() {
-  using base_t = std::integral_constant<bool, Expected>;
-  STATIC_CHECK(std::is_base_of_v<base_t, Trait<T, Class>>);
-  STATIC_CHECK(Trait<T, Class>::value == Expected);
 }
 
 /**
@@ -283,17 +267,7 @@ TEST_CASE("properties lists of kernel properties", "[khr_kernel_properties]") {
 
 TEST_CASE("properties of sycl_khr_properties do not apply to kernels",
           "[khr_kernel_properties]") {
-  check_binary_trait<khr::is_property_for, prop::in_order, kernel_tag, false>();
-  check_binary_trait<khr::is_property_for, prop::enable_profiling, kernel_tag,
-                     false>();
-  check_binary_trait<khr::is_property_for, prop::initialize_to_identity,
-                     kernel_tag, false>();
-  check_binary_trait<khr::is_property_key_for, key::in_order, kernel_tag,
-                     false>();
-  check_binary_trait<khr::is_property_key_for, key::enable_profiling,
-                     kernel_tag, false>();
-  check_binary_trait<khr::is_property_key_for, key::initialize_to_identity,
-                     kernel_tag, false>();
+  check_class_without_properties<kernel_tag>();
   check_binary_trait<khr::is_property_or_list_for, not_a_property, kernel_tag,
                      false>();
   check_binary_trait<khr::is_property_or_list_for, kernel_tag, kernel_tag,

@@ -375,8 +375,6 @@ void check_work_group_size() {
 
   SECTION("a different work-group size throws errc::nd_range") {
     // Every required size used by the tests has an extent greater than 1.
-    // Each invocation function uses a different kernel, so that every kernel
-    // is submitted with a mismatched nd_range only once.
     const sycl::nd_range<dims> bad_ndr{global, ones<dims>()};
     sycl::buffer<std::size_t, 1> buf{sycl::range<1>{dims}};
     CHECK_THROWS_MATCHES(
