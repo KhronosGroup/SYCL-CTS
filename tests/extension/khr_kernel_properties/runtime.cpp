@@ -20,8 +20,10 @@
 //
 //  The implementation determines the properties from the return type of the
 //  sycl_get() member function and does not call it. Every sycl_get() member
-//  function in this file is declared but not defined, so calling it is a link
-//  error.
+//  function in this file with an explicit return type is declared but not
+//  defined, so calling it is a link error. A sycl_get() with a deduced return
+//  type must be defined, so it records that it was called in a flag that the
+//  test checks after launching the kernel.
 //
 *******************************************************************************/
 
@@ -908,6 +910,112 @@ TEST_CASE("embedding the empty properties list has no effect",
         compile_work_group_size<no_properties_kernel>(q));
   CHECK(compile_sub_group_size<empty_list_kernel>(q) ==
         compile_sub_group_size<no_properties_kernel>(q));
+}
+
+// ----------------------------------------------------------------------------
+// sycl_get with a deduced return type
+// ----------------------------------------------------------------------------
+
+/**
+ * Embeds sub_group_size<Size> through a sycl_get() with a deduced return type
+ * that returns a bare property. The implementation must not call sycl_get(),
+ * so its body only records that it was called.
+ */
+template <std::uint32_t Size>
+struct sg_size_auto_kernel {
+  static inline bool sycl_get_called = false;
+  out_acc_t out;
+  void operator()(sycl::nd_item<1> it) const { write_sub_group_size(it, out); }
+  auto sycl_get(kernel_tag) const {
+    sycl_get_called = true;
+    return prop::sub_group_size<Size>;
+  }
+};
+
+struct check_sub_group_size_auto {
+  template <std::uint32_t Size>
+  bool operator()() const {
+    using kernel_t = sg_size_auto_kernel<Size>;
+    auto q = sycl_cts::util::get_cts_object::queue();
+    INFO("sub-group size " << Size);
+    kernel_t::sycl_get_called = false;
+    if (!supports_sub_group_size(q.get_device(), Size)) {
+      check_kernel_not_supported<kernel_t>(q);
+      CHECK_FALSE(kernel_t::sycl_get_called);
+      return false;
+    }
+    CHECK(run_and_read<kernel_t>(q, Size) == Size);
+    CHECK(compile_sub_group_size<kernel_t>(q) == Size);
+    CHECK_FALSE(kernel_t::sycl_get_called);
+    return true;
+  }
+};
+
+TEST_CASE(
+    "a sycl_get member function with a deduced return type embeds its "
+    "properties",
+    "[khr_kernel_properties][sub_group_size]") {
+  KHR_KERNEL_PROPERTIES_SKIP_IF_NONE(
+      for_each_sub_group_size(check_sub_group_size_auto{}));
+}
+
+/** The kernel from the example in the specification. */
+template <std::size_t WG, std::uint32_t SG>
+struct Scale {
+  float* data;
+
+  void operator()(sycl::nd_item<1> it) const {
+    data[it.get_global_linear_id()] *= 2.0f;
+  }
+
+  auto sycl_get(sycl::khr::property::tag::kernel) const {
+    return sycl::khr::properties{sycl::khr::property::work_group_size<WG>,
+                                 sycl::khr::property::sub_group_size<SG>};
+  }
+};
+
+struct check_spec_example {
+  template <std::uint32_t Size>
+  bool operator()() const {
+    constexpr std::size_t WG = 64;
+    constexpr std::size_t N = 1024;
+    using kernel_t = Scale<WG, Size>;
+    using wg_attr_kernel_t = wg_size_attr_kernel_1<WG>;
+    auto q = sycl_cts::util::get_cts_object::queue();
+    const sycl::device dev = q.get_device();
+    if (!dev.has(sycl::aspect::usm_shared_allocations) ||
+        !supports_sub_group_size(dev, Size) ||
+        !supports_work_group_size<1>(dev, {WG}) || Size > WG ||
+        WG / Size > dev.get_info<sycl::info::device::max_num_sub_groups>()) {
+      return false;
+    }
+    INFO("sub-group size " << Size);
+
+    float* data = sycl::malloc_shared<float>(N, q);
+    REQUIRE(data != nullptr);
+    for (std::size_t i = 0; i < N; ++i) data[i] = static_cast<float>(i);
+
+    // The embedded properties apply without any change to the launch site.
+    q.parallel_for(sycl::nd_range<1>{N, WG}, kernel_t{data}).wait();
+
+    bool all_scaled = true;
+    for (std::size_t i = 0; i < N; ++i)
+      all_scaled = all_scaled && data[i] == 2.0f * static_cast<float>(i);
+    sycl::free(data, q);
+    CHECK(all_scaled);
+
+    q.parallel_for(sycl::nd_range<1>{N, WG}, wg_attr_kernel_t{})
+        .wait_and_throw();
+    CHECK(compile_work_group_size<kernel_t>(q) ==
+          compile_work_group_size<wg_attr_kernel_t>(q));
+    CHECK(compile_sub_group_size<kernel_t>(q) == Size);
+    return true;
+  }
+};
+
+TEST_CASE("the example from the specification", "[khr_kernel_properties]") {
+  KHR_KERNEL_PROPERTIES_SKIP_IF_NONE(
+      for_each_sub_group_size(check_spec_example{}));
 }
 
 }  // namespace khr_kernel_properties::tests
