@@ -55,7 +55,7 @@ equivalent kernel decorated with the corresponding attribute.
 * `work_group_size` and `sub_group_size` also apply to a kernel launched with
   a reduction.
 * Embedding `khr::empty_properties_t` has no effect.
-* `sycl_khr_kernel_properties` is not called.
+* `sycl_get` is not called.
 
 == Requirements that are not tested
 

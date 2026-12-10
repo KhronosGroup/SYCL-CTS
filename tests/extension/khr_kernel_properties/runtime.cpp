@@ -19,9 +19,9 @@
 //  attribute.
 //
 //  The implementation determines the properties from the return type of the
-//  sycl_khr_kernel_properties() member function and does not call it. Every
-//  sycl_khr_kernel_properties() member function in this file is declared but
-//  not defined, so calling it is a link error.
+//  sycl_get() member function and does not call it. Every sycl_get() member
+//  function in this file is declared but not defined, so calling it is a link
+//  error.
 //
 *******************************************************************************/
 
@@ -154,7 +154,7 @@ struct wg_size_kernel {
   static constexpr int dims = sizeof...(Dims);
   out_acc_t out;
   void operator()(sycl::nd_item<dims> it) const { write_local_range(it, out); }
-  wg_size_t<Dims...> sycl_khr_kernel_properties(kernel_tag) const;
+  wg_size_t<Dims...> sycl_get(kernel_tag) const;
 };
 
 /** Embeds work_group_size<Dims...> and has no kernel arguments. */
@@ -162,7 +162,7 @@ template <std::size_t... Dims>
 struct wg_size_empty_kernel {
   static constexpr int dims = sizeof...(Dims);
   void operator()(sycl::nd_item<dims>) const {}
-  wg_size_t<Dims...> sycl_khr_kernel_properties(kernel_tag) const;
+  wg_size_t<Dims...> sycl_get(kernel_tag) const;
 };
 
 /** The equivalent kernels decorated with reqd_work_group_size. */
@@ -207,7 +207,7 @@ template <std::size_t N0>
 struct wg_size_and_attr_kernel {
   [[sycl::reqd_work_group_size(N0)]] void operator()(sycl::nd_item<1>) const {}
   decltype(khr::properties{
-      prop::work_group_size<N0>}) sycl_khr_kernel_properties(kernel_tag) const;
+      prop::work_group_size<N0>}) sycl_get(kernel_tag) const;
 };
 
 /** Embeds work_group_size_hint<Dims...> as a bare property. */
@@ -216,7 +216,7 @@ struct wg_size_hint_kernel {
   static constexpr int dims = sizeof...(Dims);
   out_acc_t out;
   void operator()(sycl::nd_item<dims> it) const { write_local_range(it, out); }
-  wg_size_hint_t<Dims...> sycl_khr_kernel_properties(kernel_tag) const;
+  wg_size_hint_t<Dims...> sycl_get(kernel_tag) const;
 };
 
 /** Embeds sub_group_size<Size> as a bare property. */
@@ -224,7 +224,7 @@ template <std::uint32_t Size>
 struct sg_size_kernel {
   out_acc_t out;
   void operator()(sycl::nd_item<1> it) const { write_sub_group_size(it, out); }
-  sg_size_t<Size> sycl_khr_kernel_properties(kernel_tag) const;
+  sg_size_t<Size> sycl_get(kernel_tag) const;
 };
 
 /** The equivalent kernel decorated with reqd_sub_group_size. */
@@ -245,7 +245,7 @@ struct sg_size_and_attr_kernel {
     write_sub_group_size(it, out);
   }
   decltype(khr::properties{
-      prop::sub_group_size<Size>}) sycl_khr_kernel_properties(kernel_tag) const;
+      prop::sub_group_size<Size>}) sycl_get(kernel_tag) const;
 };
 
 /**
@@ -261,7 +261,7 @@ struct sg_size_two_operators_kernel {
       out[0] = it.get_sub_group().get_max_local_range()[0];
     }
   }
-  sg_size_t<Size> sycl_khr_kernel_properties(kernel_tag) const;
+  sg_size_t<Size> sycl_get(kernel_tag) const;
 };
 template <std::uint32_t Size>
 class sg_size_two_operators_1d;
@@ -279,7 +279,7 @@ struct wg_size_two_operators_kernel {
   void operator()(sycl::group<1> g) const {
     if (g.get_group_linear_id() == 0) out[0] = g.get_local_range(0);
   }
-  wg_size_t<N> sycl_khr_kernel_properties(kernel_tag) const;
+  wg_size_t<N> sycl_get(kernel_tag) const;
 };
 template <std::size_t N>
 class wg_size_two_operators_nd_item;
@@ -289,7 +289,7 @@ class wg_size_two_operators_group;
 /** Embeds the empty properties list. */
 struct empty_list_kernel {
   void operator()(sycl::nd_item<1>) const {}
-  khr::empty_properties_t sycl_khr_kernel_properties(kernel_tag) const;
+  khr::empty_properties_t sycl_get(kernel_tag) const;
 };
 
 /** The same kernel without embedded properties. */
@@ -309,7 +309,7 @@ struct all_properties_kernel {
   }
   decltype(khr::properties{
       prop::work_group_size<WG>, prop::work_group_size_hint<WG>,
-      prop::sub_group_size<SG>}) sycl_khr_kernel_properties(kernel_tag) const;
+      prop::sub_group_size<SG>}) sycl_get(kernel_tag) const;
 };
 
 // ----------------------------------------------------------------------------
@@ -735,7 +735,7 @@ struct wg_size_reduction_kernel {
     write_local_range(it, out);
     sum += std::size_t{1};
   }
-  wg_size_t<N> sycl_khr_kernel_properties(kernel_tag) const;
+  wg_size_t<N> sycl_get(kernel_tag) const;
 };
 
 /**
@@ -750,7 +750,7 @@ struct sg_size_reduction_kernel {
     write_sub_group_size(it, out);
     sum += std::size_t{1};
   }
-  sg_size_t<Size> sycl_khr_kernel_properties(kernel_tag) const;
+  sg_size_t<Size> sycl_get(kernel_tag) const;
 };
 
 /**
@@ -898,8 +898,8 @@ TEST_CASE("a properties list embeds all of its properties",
 TEST_CASE("embedding the empty properties list has no effect",
           "[khr_kernel_properties]") {
   // is_property_or_list_for is true for the empty properties list, so
-  // sycl_khr_kernel_properties() may return it. The kernel must then behave as
-  // one without properties.
+  // sycl_get() may return it. The kernel must then behave as one without
+  // properties.
   auto q = sycl_cts::util::get_cts_object::queue();
   const sycl::nd_range<1> ndr{{2}, {1}};
   q.parallel_for(ndr, empty_list_kernel{}).wait_and_throw();
