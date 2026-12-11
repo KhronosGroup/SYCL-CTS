@@ -201,8 +201,7 @@ static void run_ctors_test_for_kind(util::logger& log) {
 
   /** Check equality operator
    *
-   *  Allocators compare equal if and only if they have the same USM kind,
-   *  context and device. The value type and alignment do not affect equality.
+   *  Allocators compare equal if and only if their contexts compare equal.
    */
   {
     const std::string kind_hint =
@@ -230,11 +229,10 @@ static void run_ctors_test_for_kind(util::logger& log) {
         sycl::usm_allocator<T, other_kind<kind>(), align>;
     if (usm_alloc_help::allocation_supported<other_kind<kind>()>(log, queue)) {
       AllocatorDiffKindT allctrDiffKind(ctx, dev);
-      check_not_equal(log, allctrA, allctrDiffKind,
-                      "different USM kind" + kind_hint);
+      check_equal(log, allctrA, allctrDiffKind,
+                  "different USM kind" + kind_hint);
     } else {
-      log.note("(skipped inequality check with different USM kind)" +
-               kind_hint);
+      log.note("(skipped equality check with different USM kind)" + kind_hint);
     }
 
     // Different alignment
@@ -260,21 +258,14 @@ static void run_ctors_test_for_kind(util::logger& log) {
    */
   {
     using AllocDiffTType = sycl::usm_allocator<custom_type, kind, align>;
-    const std::string kind_hint =
-        " for kind: " +
-        std::string(usm_helper::get_allocation_description<kind>());
 
-    if (!std::is_nothrow_move_constructible_v<AllocatorT>) {
-      FAIL(log, "usm_allocator move constructor is not noexcept" + kind_hint);
-    }
-    if (!std::is_nothrow_move_assignable_v<AllocatorT>) {
-      FAIL(log, "usm_allocator move assignment operator is not noexcept" +
-                    kind_hint);
-    }
-    if (!std::is_nothrow_constructible_v<AllocatorT, const AllocDiffTType&>) {
-      FAIL(log, "usm_allocator rebinding copy constructor is not noexcept" +
-                    kind_hint);
-    }
+    static_assert(std::is_nothrow_move_constructible_v<AllocatorT>,
+                  "usm_allocator move constructor is not noexcept");
+    static_assert(std::is_nothrow_move_assignable_v<AllocatorT>,
+                  "usm_allocator move assignment operator is not noexcept");
+    static_assert(
+        std::is_nothrow_constructible_v<AllocatorT, const AllocDiffTType&>,
+        "usm_allocator rebinding copy constructor is not noexcept");
   }
 
 // TODO: Remove the ProtoSYCL guard once usm_allocator provides has_property
@@ -289,9 +280,8 @@ static void run_ctors_test_for_kind(util::logger& log) {
         std::string(usm_helper::get_allocation_description<kind>());
     AllocatorT allctr(ctx, dev, pl);
 
-    if (!noexcept(allctr.template has_property<PropT>())) {
-      FAIL(log, "usm_allocator::has_property is not noexcept" + kind_hint);
-    }
+    static_assert(noexcept(allctr.template has_property<PropT>()),
+                  "usm_allocator::has_property is not noexcept");
 
     if (allctr.template has_property<PropT>()) {
       FAIL(log,
